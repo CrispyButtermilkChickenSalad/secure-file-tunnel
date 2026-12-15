@@ -14,7 +14,7 @@ The preview supports STL, OBJ and 3MF files up to 30 MiB. It is not a printabili
 
 ## GitHub Pages
 
-Enable the included GitHub Actions Pages workflow only after you are ready to publish. Configure `PAGES_ORIGIN` on your HTTPS server as described in the README, then enter that server's HTTPS address when signing in on the Pages site. The interface is public; files remain on your server. Only use a Pages origin controlled by an account you trust.
+Publish the repository root from a branch, or use the included GitHub Actions Pages workflow. Configure `PAGES_ORIGIN` on your HTTPS server as described in the README, then enter that server's HTTPS address when signing in on the Pages site. The interface is public; files remain on your server. Only use a Pages origin controlled by an account you trust.
 
 ## Security and backups
 
