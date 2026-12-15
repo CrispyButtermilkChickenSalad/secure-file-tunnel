@@ -48,7 +48,7 @@ Only Caddy publishes ports; the application must not be published directly. Keep
 
 After you have reviewed and chosen to publish the repository:
 
-1. In GitHub repository **Settings → Pages**, choose **GitHub Actions** as the build source. The included workflow publishes the interface on a push to `main`, or can be started manually. Pages is public: never put credentials or files in the repository.
+1. In GitHub repository **Settings → Pages**, choose **Deploy from a branch** and select the branch containing this app with `/ (root)`, or choose **GitHub Actions** and run the included workflow from `main`. Pages is public: never put credentials or files in the repository.
 2. Set `PAGES_ORIGIN=https://YOUR-USERNAME.github.io` in the server's private `.env`, using the actual Pages **origin only**, without the repository path or a trailing slash. Restart with `docker compose up -d`. This is an exact allowlist: do not use someone else's Pages origin. Only the standard `github.io` domain is supported by this interface.
 3. Open the published Pages URL, enter the HTTPS address of your server (for example `https://files.example.com`), and sign in. The server must be reachable over the internet and have a valid certificate.
 

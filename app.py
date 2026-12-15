@@ -158,7 +158,7 @@ def protect():
 
 @app.get("/")
 def index():
-    return app.send_static_file("index.html")
+    return send_file(Path(__file__).parent / "index.html")
 
 
 @app.get("/api/session")
