@@ -48,11 +48,19 @@
           <div><div class="eyebrow"><span class="live-dot"></span> YOUR WORKSPACE <span class="muted"> / LIBRARY</span></div><h1 id="project-title">Your library<span class="accent">.</span></h1><p id="project-description">A home for everything you're working on.</p></div>
           <label class="primary upload-button" id="upload-label">+ &nbsp; Upload files<input id="file-input" type="file" multiple hidden></label>
         </div>
-        <div id="empty-projects" class="welcome hidden"><div class="welcome-icon">◇</div><h2>Every good print starts somewhere.</h2><p>Create a project to start collecting your files.</p><button class="primary" id="first-project">+ &nbsp; Create your first project</button></div>
         <div id="library-view" class="hidden">
           <div class="toolbar"><div class="section-title">FILES <span id="file-count" class="count">0</span></div><div class="toolbar-actions"><label for="group-filter">GROUP</label><select id="group-filter"></select><button id="new-group" class="secondary">+ New group</button></div></div>
+          <div class="filters" aria-label="Filter files">
+            <label>Search files<input id="search-filter" type="search" placeholder="Name, tag, brand, status…"></label>
+            <label>Tag<input id="tag-filter" type="search" placeholder="Any tag"></label>
+            <label>Brand<input id="brand-filter" type="search" placeholder="Any brand"></label>
+            <label>Status<input id="status-filter" type="search" placeholder="Any status"></label>
+            <label>Uploaded from<input id="date-from" type="date"></label>
+            <label>Uploaded to<input id="date-to" type="date"></label>
+            <button type="button" class="secondary" id="clear-filters">Clear filters</button>
+          </div>
           <div id="file-list" class="file-list"></div>
-          <div id="empty-files" class="empty-files hidden"><div>⎔</div><h3>Nothing here yet</h3><p>Upload a file to get this project started.</p></div>
+          <div id="empty-files" class="empty-files hidden"><div>⎔</div><h3>No files found</h3><p>Upload a file or adjust your filters.</p></div>
         </div>
       </div>
     </section>
@@ -64,6 +72,19 @@
       <h2 id="name-title"></h2><p id="name-description"></p>
       <label for="name-input">Name</label><input id="name-input" maxlength="120" required>
       <div class="dialog-actions"><button type="button" class="secondary" id="cancel-name">Cancel</button><button type="submit" class="primary">Create →</button></div>
+    </form>
+  </dialog>
+  <dialog id="file-dialog">
+    <form id="file-form">
+      <div class="dialog-top"><div class="eyebrow">FILE DETAILS</div><button class="icon-button" id="close-file" type="button" aria-label="Close">×</button></div>
+      <h2 id="file-title"></h2>
+      <p>Organize this file and make it easier to find.</p>
+      <label for="file-project">Project</label><select id="file-project"></select>
+      <label for="file-group">Group</label><select id="file-group"></select>
+      <label for="file-tags">Tags <span class="muted">(comma separated)</span></label><input id="file-tags" placeholder="hardware, bracket">
+      <label for="file-brand">Brand</label><input id="file-brand" maxlength="120" placeholder="e.g. Prusa">
+      <label for="file-status">Status</label><input id="file-status" maxlength="120" placeholder="e.g. To print, reference">
+      <div class="dialog-actions"><button type="button" class="secondary" id="cancel-file">Cancel</button><button type="submit" class="primary">Save changes →</button></div>
     </form>
   </dialog>
   <dialog id="preview-dialog" class="preview-dialog">

@@ -8,7 +8,11 @@ Follow the repository README to run the application locally or deploy the HTTPS 
 
 ## Using the library
 
-Create a project with **+**, create a group with **New group**, and select it before uploading. The group selector on a file moves it to another group within the project. Select **All files** to see everything in the project; uploads made in that view are ungrouped. Use **Preview**, **Download**, or **Delete** on a file.
+**All files** shows everything, including files without a project. Upload there or in **No project** to leave files unassigned. Create a project with **+**, then choose **New group** within a project. Uploading in a project or group places files there.
+
+Choose **Edit / move** to change a file's project or group, remove it from a project or group, and add comma-separated tags, a brand, and a status. Search filenames and metadata, or combine filters for tag, brand, status, group, and upload date. Date filters use the viewing device's local time zone. Use **Preview**, **Download**, or **Delete** on a file.
+
+Back up the database and uploaded files before upgrading: existing databases are migrated automatically on server startup.
 
 The preview supports STL, OBJ and 3MF files up to 30 MiB. It is not a printability check, and OBJ files do not load external materials or textures. Preview only trusted files.
 

@@ -9,6 +9,7 @@ let csrf = '';
 let library = { projects: [], groups: [], files: [] };
 let projectId = null;
 let groupFilter = 'all';
+let editingFile = null;
 let dialogAction = null;
 let previewCleanup = null;
 let previewSequence = 0;
@@ -73,8 +74,8 @@ function showAuthenticated(authenticated) {
 
 async function refresh() {
   library = await api('/api/library');
-  if (!library.projects.some(project => project.id === projectId)) {
-    projectId = library.projects[0]?.id || null;
+  if (typeof projectId === 'number' && !library.projects.some(project => project.id === projectId)) {
+    projectId = null;
     groupFilter = 'all';
   }
   render();
@@ -98,9 +99,17 @@ function sizeLabel(size) {
 
 function render() {
   const project = library.projects.find(item => item.id === projectId);
-  const groups = library.groups.filter(item => item.project_id === projectId);
+  const groups = typeof projectId === 'number'
+    ? library.groups.filter(item => item.project_id === projectId)
+    : projectId === 'unassigned' ? [] : library.groups;
   const projects = $('project-list');
   projects.replaceChildren();
+  for (const [label, value] of [['All files', null], ['No project', 'unassigned']]) {
+    const button = addButton(label, label, () => { projectId = value; groupFilter = 'all'; render(); });
+    button.className = `project-link${projectId === value ? ' active' : ''}`;
+    if (projectId === value) button.setAttribute('aria-current', 'page');
+    projects.append(button);
+  }
   for (const item of library.projects) {
     const button = addButton('', item.name, () => {
       projectId = item.id;
@@ -117,20 +126,40 @@ function render() {
     button.append(symbol, name);
     projects.append(button);
   }
-  $('empty-projects').classList.toggle('hidden', Boolean(project));
-  $('library-view').classList.toggle('hidden', !project);
-  $('upload-label').classList.toggle('hidden', !project);
-  $('project-title').textContent = project ? project.name : 'Your library.';
-  $('project-description').textContent = project ? 'Your files, ready when you are.' : "A home for everything you're working on.";
-  if (!project) return;
+  $('library-view').classList.remove('hidden');
+  $('new-group').classList.toggle('hidden', !project);
+  $('project-title').textContent = project ? project.name : projectId === 'unassigned' ? 'No project' : 'All files';
+  $('project-description').textContent = project
+    ? 'Your files, ready when you are.'
+    : 'Browse your library. Uploads here are added without a project.';
 
   const select = $('group-filter');
   select.replaceChildren(new Option('All files', 'all'), new Option('Ungrouped', 'ungrouped'));
-  for (const group of groups) select.add(new Option(group.name, String(group.id)));
+  for (const group of groups) {
+    const parent = library.projects.find(item => item.id === group.project_id);
+    select.add(new Option(project ? group.name : `${parent?.name || 'Project'} / ${group.name}`, String(group.id)));
+  }
   if (!Array.from(select.options).some(option => option.value === groupFilter)) groupFilter = 'all';
   select.value = groupFilter;
-  const files = library.files.filter(file => file.project_id === projectId &&
-    (groupFilter === 'all' || (groupFilter === 'ungrouped' ? file.group_id === null : String(file.group_id) === groupFilter)));
+  const text = id => $(id).value.trim().toLocaleLowerCase();
+  const search = text('search-filter');
+  const tag = text('tag-filter');
+  const brand = text('brand-filter');
+  const status = text('status-filter');
+  const from = $('date-from').value;
+  const to = $('date-to').value;
+  const matches = (value, query) => value.toLocaleLowerCase().includes(query);
+  const files = library.files.filter(file => {
+    const date = new Date(file.created * 1000);
+    const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const locationMatches = projectId === null || (projectId === 'unassigned' ? file.project_id === null : file.project_id === projectId);
+    const groupMatches = groupFilter === 'all' || (groupFilter === 'ungrouped' ? file.group_id === null : String(file.group_id) === groupFilter);
+    const searchMatches = [file.name, file.brand, file.status, ...file.tags].some(value => matches(value, search));
+    return locationMatches && groupMatches && searchMatches &&
+      (!tag || file.tags.some(value => matches(value, tag))) &&
+      matches(file.brand, brand) && matches(file.status, status) &&
+      (!from || day >= from) && (!to || day <= to);
+  });
   $('file-count').textContent = files.length;
   $('empty-files').classList.toggle('hidden', files.length > 0);
   const list = $('file-list');
@@ -148,27 +177,21 @@ function render() {
     name.textContent = file.name;
     const meta = document.createElement('div');
     meta.className = 'file-meta';
-    const group = groups.find(item => item.id === file.group_id);
-    meta.textContent = `${group?.name || 'Ungrouped'} · ${new Date(file.created * 1000).toLocaleDateString()}`;
+    const fileProject = library.projects.find(item => item.id === file.project_id);
+    const group = library.groups.find(item => item.id === file.group_id);
+    meta.textContent = [
+      fileProject?.name || 'No project', group?.name || 'Ungrouped',
+      new Date(file.created * 1000).toLocaleDateString(),
+      file.brand && `Brand: ${file.brand}`, file.status && `Status: ${file.status}`,
+      file.tags.length && `Tags: ${file.tags.join(', ')}`,
+    ].filter(Boolean).join(' · ');
     details.append(name, meta);
     const size = document.createElement('div');
     size.className = 'file-size';
     size.textContent = sizeLabel(file.size);
     const actions = document.createElement('div');
     actions.className = 'file-actions';
-    const move = document.createElement('select');
-    move.setAttribute('aria-label', `Group for ${file.name}`);
-    move.add(new Option('Ungrouped', ''));
-    for (const item of groups) move.add(new Option(item.name, String(item.id)));
-    move.value = file.group_id === null ? '' : String(file.group_id);
-    move.addEventListener('change', async () => {
-      try {
-        await api(`/api/files/${file.id}`, { method: 'PATCH', json: { group_id: move.value ? Number(move.value) : null } });
-        await refresh();
-        message('File moved.');
-      } catch (error) { move.value = file.group_id === null ? '' : String(file.group_id); message(error.message, true); }
-    });
-    actions.append(move);
+    actions.append(addButton('Edit / move', `Edit or move ${file.name}`, () => openFileDialog(file)));
     if (['stl', 'obj', '3mf'].includes(ext)) {
       actions.append(addButton('Preview', `Preview ${file.name}`, () => openPreview(file, ext)));
     }
@@ -201,6 +224,31 @@ function render() {
     row.append(icon, details, size, actions);
     list.append(row);
   }
+}
+
+function updateFileGroups(selectedGroup = null) {
+  const project = $('file-project').value;
+  const select = $('file-group');
+  select.replaceChildren(new Option('No group', ''));
+  for (const group of library.groups.filter(item => String(item.project_id) === project)) {
+    select.add(new Option(group.name, String(group.id)));
+  }
+  select.value = selectedGroup === null ? '' : String(selectedGroup);
+  select.disabled = !project;
+}
+
+function openFileDialog(file) {
+  editingFile = file;
+  $('file-title').textContent = file.name;
+  const select = $('file-project');
+  select.replaceChildren(new Option('No project', ''));
+  for (const project of library.projects) select.add(new Option(project.name, String(project.id)));
+  select.value = file.project_id === null ? '' : String(file.project_id);
+  updateFileGroups(file.group_id);
+  $('file-tags').value = file.tags.join(', ');
+  $('file-brand').value = file.brand;
+  $('file-status').value = file.status;
+  $('file-dialog').showModal();
 }
 
 function openNameDialog(type) {
@@ -243,11 +291,38 @@ $('logout').addEventListener('click', async () => {
   } catch (error) { message(error.message, true); }
 });
 $('new-project').addEventListener('click', () => openNameDialog('project'));
-$('first-project').addEventListener('click', () => openNameDialog('project'));
 $('new-group').addEventListener('click', () => openNameDialog('group'));
 $('cancel-name').addEventListener('click', () => $('name-dialog').close());
 $('close-name').addEventListener('click', () => $('name-dialog').close());
 $('group-filter').addEventListener('change', event => { groupFilter = event.target.value; render(); });
+const filterIds = ['search-filter', 'tag-filter', 'brand-filter', 'status-filter', 'date-from', 'date-to'];
+for (const id of filterIds) $(id).addEventListener('input', render);
+$('clear-filters').addEventListener('click', () => {
+  for (const id of filterIds) $(id).value = '';
+  groupFilter = 'all';
+  render();
+});
+$('file-project').addEventListener('change', () => updateFileGroups());
+$('close-file').addEventListener('click', () => $('file-dialog').close());
+$('cancel-file').addEventListener('click', () => $('file-dialog').close());
+$('file-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  try {
+    await api(`/api/files/${editingFile.id}`, {
+      method: 'PATCH',
+      json: {
+        project_id: $('file-project').value ? Number($('file-project').value) : null,
+        group_id: $('file-group').value ? Number($('file-group').value) : null,
+        tags: $('file-tags').value.split(',').map(tag => tag.trim()).filter(Boolean),
+        brand: $('file-brand').value,
+        status: $('file-status').value,
+      },
+    });
+    $('file-dialog').close();
+    await refresh();
+    message('File details saved.');
+  } catch (error) { message(error.message, true); }
+});
 $('name-form').addEventListener('submit', async event => {
   event.preventDefault();
   try {
@@ -265,8 +340,8 @@ $('name-form').addEventListener('submit', async event => {
 });
 $('file-input').addEventListener('change', async event => {
   const files = Array.from(event.target.files);
-  const project = projectId;
-  const group = groupFilter === 'all' || groupFilter === 'ungrouped' ? '' : groupFilter;
+  const project = typeof projectId === 'number' ? projectId : '';
+  const group = !project || groupFilter === 'all' || groupFilter === 'ungrouped' ? '' : groupFilter;
   event.target.disabled = true;
   try {
     for (const file of files) {

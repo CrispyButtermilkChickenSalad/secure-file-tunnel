@@ -4,6 +4,14 @@ A private, single-user file hub for moving files between computers. Create proje
 
 GitHub Pages can host the **interface**, not the server or your files. The Pages interface requires your own separately hosted HTTPS server; it cannot provide file transfers by itself.
 
+## Organizing and finding files
+
+**All files** shows the entire library, including files without a project. Upload from that view or **No project** to add files without a project; upload from a project to place files there. Choose **Edit / move** on a file to change its project or group, remove it from either, or add tags, a brand, and a status. Tags are comma-separated; brands and statuses are free text.
+
+Search across filenames and metadata or combine the tag, brand, status, group, and inclusive upload-date filters. Project navigation limits results to the selected project. Dates use the viewing device's local time zone.
+
+Existing databases are migrated automatically when the server starts. Back up the database **and** uploaded files before upgrading, and upgrade the server before publishing the new interface.
+
 ## Review locally
 
 Install Python 3.10+ and run:

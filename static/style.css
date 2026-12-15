@@ -158,6 +158,9 @@ p { color: var(--muted); line-height: 1.5; }
 .section-title { color: var(--text); font-size: 17px; }
 .count { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 12px; background: var(--raised); color: var(--muted); font-size: 13px; }
 .toolbar-actions { display: flex; align-items: center; gap: 10px; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: end; gap: 12px; margin-bottom: 20px; }
+.filters label { display: grid; gap: 5px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.filters .secondary { width: fit-content; }
 select, input:not([type=file]) {
   min-height: 42px;
   padding: 9px 11px;
@@ -197,6 +200,8 @@ dialog { width: min(460px, calc(100vw - 32px)); padding: 24px; border: 1px solid
 dialog::backdrop { background: #000a; }
 dialog h2 { margin: 14px 0 8px; overflow-wrap: anywhere; }
 dialog p { margin-bottom: 22px; font-size: 14px; }
+#file-form select { display: block; width: 100%; max-width: none; }
+#file-form label:not(:first-child) { margin-top: 14px; }
 .dialog-top, .preview-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .preview-dialog { width: min(900px, calc(100vw - 32px)); }

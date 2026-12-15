@@ -1,5 +1,6 @@
 import hmac
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -73,9 +74,11 @@ with app.app_context():
             name TEXT NOT NULL, UNIQUE(project_id, name)
         );
         CREATE TABLE IF NOT EXISTS files (
-            id TEXT PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id),
+            id TEXT PRIMARY KEY, project_id INTEGER REFERENCES projects(id),
             group_id INTEGER REFERENCES groups(id), name TEXT NOT NULL,
-            size INTEGER NOT NULL, created INTEGER NOT NULL
+            size INTEGER NOT NULL, created INTEGER NOT NULL,
+            tags TEXT NOT NULL DEFAULT '[]', brand TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS login_failures (created INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS api_tokens (digest TEXT PRIMARY KEY, expires INTEGER NOT NULL);
@@ -84,6 +87,33 @@ with app.app_context():
         );
     """)
     db().commit()
+    connection = db()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        columns = {row["name"]: row for row in connection.execute("PRAGMA table_info(files)")}
+        for name, default in (("tags", "'[]'"), ("brand", "''"), ("status", "''")):
+            if name not in columns:
+                connection.execute(f"ALTER TABLE files ADD COLUMN {name} TEXT NOT NULL DEFAULT {default}")
+        if columns["project_id"]["notnull"]:
+            connection.execute("""
+                CREATE TABLE files_migrated (
+                    id TEXT PRIMARY KEY, project_id INTEGER REFERENCES projects(id),
+                    group_id INTEGER REFERENCES groups(id), name TEXT NOT NULL,
+                    size INTEGER NOT NULL, created INTEGER NOT NULL,
+                    tags TEXT NOT NULL DEFAULT '[]', brand TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT ''
+                )
+            """)
+            connection.execute("""
+                INSERT INTO files_migrated (id, project_id, group_id, name, size, created, tags, brand, status)
+                SELECT id, project_id, group_id, name, size, created, tags, brand, status FROM files
+            """)
+            connection.execute("DROP TABLE files")
+            connection.execute("ALTER TABLE files_migrated RENAME TO files")
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
 
 
 @app.teardown_appcontext
@@ -217,13 +247,33 @@ def clean_name(value):
     return value.strip()
 
 
+def validate_location(project_id, group_id):
+    if project_id is not None and (type(project_id) is not int or not db().execute(
+            "SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone()):
+        abort(400, "Select a valid project.")
+    if group_id is not None and (type(group_id) is not int or project_id is None or not db().execute(
+            "SELECT 1 FROM groups WHERE id=? AND project_id=?", (group_id, project_id)).fetchone()):
+        abort(400, "Select a group in this project.")
+
+
+def clean_metadata(value, label):
+    if not isinstance(value, str) or len(value.strip()) > 120:
+        abort(400, f"{label} must be 120 characters or fewer.")
+    return value.strip()
+
+
 @app.get("/api/library")
 def library():
     connection = db()
+    files = []
+    for row in connection.execute("SELECT * FROM files ORDER BY created DESC"):
+        file = dict(row)
+        file["tags"] = json.loads(file["tags"])
+        files.append(file)
     return jsonify(
         projects=[dict(row) for row in connection.execute("SELECT * FROM projects ORDER BY name")],
         groups=[dict(row) for row in connection.execute("SELECT * FROM groups ORDER BY name")],
-        files=[dict(row) for row in connection.execute("SELECT * FROM files ORDER BY created DESC")],
+        files=files,
     )
 
 
@@ -249,14 +299,16 @@ def create_group():
 
 @app.post("/api/files")
 def upload():
-    project_id = request.form.get("project_id", type=int)
+    project_value = request.form.get("project_id")
+    project_id = request.form.get("project_id", type=int) if project_value else None
     group_value = request.form.get("group_id")
     group_id = request.form.get("group_id", type=int) if group_value else None
     file = request.files.get("file")
-    if not project_id or not db().execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone():
+    if project_value and project_id is None:
         abort(400, "Select a valid project.")
-    if group_value and (group_id is None or not db().execute("SELECT 1 FROM groups WHERE id=? AND project_id=?", (group_id, project_id)).fetchone()):
+    if group_value and group_id is None:
         abort(400, "Select a group in this project.")
+    validate_location(project_id, group_id)
     if not file or not file.filename:
         abort(400, "Select a file.")
     name = secure_filename(file.filename)[:240]
@@ -267,7 +319,7 @@ def upload():
     try:
         file.save(path)
         size = path.stat().st_size
-        db().execute("INSERT INTO files VALUES (?, ?, ?, ?, ?, ?)",
+        db().execute("INSERT INTO files (id, project_id, group_id, name, size, created) VALUES (?, ?, ?, ?, ?, ?)",
                      (file_id, project_id, group_id, name, size, int(time.time())))
         db().commit()
     except Exception:
@@ -288,14 +340,22 @@ def file_detail(file_id):
         return send_file(path, mimetype="application/octet-stream", as_attachment=True,
                          download_name=row["name"], conditional=False)
     if request.method == "PATCH":
-        body = request.get_json(silent=True) or {}
-        if "group_id" not in body:
-            abort(400, "Select a valid group.")
-        group_id = body["group_id"]
-        if group_id is not None and (type(group_id) is not int or not db().execute(
-                "SELECT 1 FROM groups WHERE id=? AND project_id=?", (group_id, row["project_id"])).fetchone()):
-            abort(400, "Select a group in this project.")
-        db().execute("UPDATE files SET group_id=? WHERE id=?", (group_id, file_id))
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or not body or set(body) - {"project_id", "group_id", "tags", "brand", "status"}:
+            abort(400, "Select valid file details.")
+        project_id = body.get("project_id", row["project_id"])
+        group_id = body.get("group_id", None if project_id != row["project_id"] else row["group_id"])
+        validate_location(project_id, group_id)
+        tags = body.get("tags", json.loads(row["tags"]))
+        if not isinstance(tags, list) or len(tags) > 20:
+            abort(400, "Use up to 20 tags.")
+        tags = [clean_name(tag) for tag in tags]
+        if any("," in tag for tag in tags) or len({tag.casefold() for tag in tags}) != len(tags):
+            abort(400, "Tags must be unique and cannot contain commas.")
+        brand = clean_metadata(body.get("brand", row["brand"]), "Brand")
+        status = clean_metadata(body.get("status", row["status"]), "Status")
+        db().execute("UPDATE files SET project_id=?, group_id=?, tags=?, brand=?, status=? WHERE id=?",
+                     (project_id, group_id, json.dumps(tags, ensure_ascii=False), brand, status, file_id))
         db().commit()
         return "", 204
     # Keep metadata if unlink fails; never report success for a failed deletion.
